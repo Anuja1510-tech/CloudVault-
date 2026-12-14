@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111c3a">
+  <title>CloudVault | AWS File Storage</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow">PYTHON · FLASK · AMAZON S3</div>
+        <h1>CloudVault</h1>
+        <p>Your private cloud file storage dashboard.</p>
+      </div>
+      <div class="bucket">
+        <span>Connected bucket</span>
+        <strong>{{ bucket or "Not configured" }}</strong>
+      </div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <section class="messages" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="message {{ category }}">{{ message }}</div>
+          {% endfor %}
+        </section>
+      {% endif %}
+    {% endwith %}
+
+    <section class="panel upload-panel">
+      <div>
+        <h2>Upload a file</h2>
+        <p class="muted">Choose or drop a file. Maximum size: {{ max_upload_mb }} MB.</p>
+      </div>
+      <form class="upload-form" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label class="drop-zone" id="drop-zone">
+          <input type="file" name="file" required>
+          <span class="drop-icon">↑</span>
+          <span><strong id="file-label">Choose a file</strong><small>or drag and drop here</small></span>
+        </label>
+        <button type="submit" id="upload-button">Upload to cloud <span>↗</span></button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <h2>Your cloud files</h2>
+          <p class="muted">{{ "%.2f"|format(total_size / 1024) }} KB used in this view</p>
+        </div>
+        <span class="count">{{ objects|length }} {{ "file" if objects|length == 1 else "files" }}</span>
+      </div>
+
+      <form class="toolbar" action="{{ url_for('index') }}" method="get">
+        <label class="search-box">
+          <span aria-hidden="true">⌕</span>
+          <input type="search" name="q" value="{{ search }}" placeholder="Search files..." aria-label="Search files">
+        </label>
+        <select name="sort" aria-label="Sort files" onchange="this.form.submit()">
+          <option value="newest" {{ "selected" if sort == "newest" }}>Newest first</option>
+          <option value="oldest" {{ "selected" if sort == "oldest" }}>Oldest first</option>
+          <option value="largest" {{ "selected" if sort == "largest" }}>Largest first</option>
+          <option value="name" {{ "selected" if sort == "name" }}>File name</option>
+        </select>
+      </form>
+
+      {% if objects %}
+        <div class="file-list">
+          {% for obj in objects %}
+            <article class="file-row">
+              <div class="file-icon" aria-hidden="true">▤</div>
+              <div class="file-info">
+                <strong>{{ obj.Key.split('_', 1)[-1] }}</strong>
+                <span>
+                  {% if obj.Size < 1024 %}
+                    {{ obj.Size }} B
+                  {% elif obj.Size < 1024 * 1024 %}
+                    {{ "%.1f"|format(obj.Size / 1024) }} KB
+                  {% else %}
+                    {{ "%.2f"|format(obj.Size / 1024 / 1024) }} MB
+                  {% endif %}
+                  · {{ obj.LastModified.strftime("%d %b %Y, %H:%M UTC") }}
+                </span>
+              </div>
+              <div class="actions">
+                <a class="download" href="{{ url_for('download', object_key=obj.Key) }}" title="Download file">↓ <span>Download</span></a>
+                <form action="{{ url_for('delete', object_key=obj.Key) }}" method="post"
+                      onsubmit="return confirm('Delete this file from cloud storage?');">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                  <button class="delete" type="submit" title="Delete file">Delete</button>
+                </form>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty">
+          <div class="empty-icon">☁</div>
+          <strong>{{ "No matching files" if search else "No files yet" }}</strong>
+          <p>{{ "Try a different search term." if search else "Upload your first file to see it appear here." }}</p>
+        </div>
+      {% endif %}
+    </section>
+    <footer>CloudVault · Private storage powered by Amazon S3</footer>
+  </main>
+  <script>
+    const fileInput = document.querySelector('input[type="file"]');
+    const fileLabel = document.getElementById('file-label');
+    const dropZone = document.getElementById('drop-zone');
+    const uploadForm = document.querySelector('.upload-form');
+    const uploadButton = document.getElementById('upload-button');
+
+    fileInput.addEventListener('change', () => {
+      fileLabel.textContent = fileInput.files.length ? fileInput.files[0].name : 'Choose a file';
+    });
+
+    ['dragenter', 'dragover'].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropZone.classList.add('dragging');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        dropZone.classList.remove('dragging');
+      });
+    });
+
+    dropZone.addEventListener('drop', (event) => {
+      if (event.dataTransfer.files.length) {
+        fileInput.files = event.dataTransfer.files;
+        fileLabel.textContent = event.dataTransfer.files[0].name;
+      }
+    });
+
+    uploadForm.addEventListener('submit', () => {
+      if (fileInput.files.length) {
+        uploadButton.disabled = true;
+        uploadButton.textContent = 'Uploading...';
+      }
+    });
+  </script>
+</body>
+</html>
